@@ -229,6 +229,9 @@ void sen_flag_cap(uint8_t falg)
 //    HAL_CAN_AddTxMessage(&chassis_can, &gimbal_can_send_msg, gimbal_send_chassis_data, &send_mail_box);
 }
 
+
+
+int CAN_gimbal_send_chassis_num=0;
 void CAN_gimbal_send_chassis(const dt7_chassis_command_t *command)
 {
     uint32_t send_mail_box;
@@ -248,8 +251,10 @@ void CAN_gimbal_send_chassis(const dt7_chassis_command_t *command)
     // 仅写原底盘模式和超电位。小陀螺、掉头及键盘使能位填零。
     gimbal_send_chassis_data[5] = (uint8_t)(((command->drive_mode & 0x03U) << 6U) |
                                             ((command->cap_mode & 0x01U) << 5U));
+    /* data[6] 放协议、模式和侧别，data[7] 保留有符号伸收量的位模式。 */
     gimbal_send_chassis_data[6] = command->status_flags;
     gimbal_send_chassis_data[7] = (uint8_t)command->joint_motion_request;  // DM 端按 int8_t 还原
+    CAN_gimbal_send_chassis_num++;
     HAL_CAN_AddTxMessage(&chassis_can, &gimbal_can_send_msg, gimbal_send_chassis_data, &send_mail_box);
 }
 

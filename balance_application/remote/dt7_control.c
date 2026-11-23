@@ -5,6 +5,7 @@
 
 #define DT7_LINK_TIMEOUT_MS 60U        // 从最后一帧有效 DBUS 开始计时
 #define DT7_SELECTION_STABLE_MS 30U    // 换档或换侧后所需的有效帧时间跨度
+#define DT7_CLIMB_HOLD_MS 200U
 
 // 死区和拨轮阈值使用减去中值 1024 后的通道量。
 #define DT7_DRIVE_DEADBAND 10
@@ -28,6 +29,8 @@ typedef struct
 } dt7_mode_selection_t;
 
 static dt7_mode_selection_t mode_selection;
+static bool climb_hold_active;
+static uint32_t last_climb_frame_at_ms;
 static volatile dt7_control_snapshot_t latest_control_snapshot;
 
 static bool is_centered(int16_t value, int16_t deadband)
@@ -84,6 +87,7 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
     const int16_t forward = received_frame->input.rc.ch[DT7_CHANNEL_LEFT_Y];
     const int16_t lateral = received_frame->input.rc.ch[DT7_CHANNEL_LEFT_X];
     const int16_t thumbwheel_input = received_frame->input.rc.ch[DT7_CHANNEL_THUMBWHEEL];
+    // 左拨杆进入爬阶后，右中档保留麦轮行驶，另外两档使用摆臂。
     const bool climb_mode_selected = switch_is_down(left_switch);
     const bool joint_control_selected = climb_mode_selected && !switch_is_mid(right_switch);
     const bool competition_mode_selected = switch_is_up(left_switch) && switch_is_up(right_switch);
@@ -92,7 +96,30 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
 
     // 默认底盘停止且动作量为零。通过有效性和换档检查后再写入动作。
     next_snapshot->chassis.status_flags = DT7_CAN_LAYOUT_V1 | DT7_CAN_STOP;
-    if (!received_frame->valid || now_ms - received_frame->received_at_ms >= DT7_LINK_TIMEOUT_MS)
+    if (now_ms - received_frame->received_at_ms >= DT7_LINK_TIMEOUT_MS)
+    {
+        climb_hold_active = false;
+        mode_selection = (dt7_mode_selection_t){0};
+        return;
+    }
+
+    if (received_frame->valid && climb_mode_selected)
+    {
+        climb_hold_active = true;
+        last_climb_frame_at_ms = received_frame->received_at_ms;
+    }
+    else if (now_ms - last_climb_frame_at_ms >= DT7_CLIMB_HOLD_MS)
+    {
+        climb_hold_active = false;
+    }
+
+    if (climb_hold_active)
+    {
+        next_snapshot->chassis.status_flags =
+            DT7_CAN_LAYOUT_V1 | DT7_CAN_DBUS_VALID | DT7_CAN_CLIMB | DT7_CLIMB_WHEELS;
+    }
+
+    if (!received_frame->valid)
     {
         mode_selection = (dt7_mode_selection_t){0};
         return;
@@ -108,6 +135,7 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
         next_snapshot->input.mouse.y = 0;
     }
 
+    // 只有摆臂档才读取拨轮侧别。拨轮数据无效时只持位，不执行摆臂动作。
     if (joint_control_selected)
     {
         if (!received_frame->thumbwheel_valid)
@@ -136,7 +164,8 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
     }
     mode_selection.last_frame_received_at_ms = received_frame->received_at_ms;
     // 用帧的接收时刻判断持续时间，重复读取同一帧时计时量保持原值。
-    if (received_frame->received_at_ms - mode_selection.selection_started_at_ms < DT7_SELECTION_STABLE_MS)
+    if (received_frame->received_at_ms - mode_selection.selection_started_at_ms < DT7_SELECTION_STABLE_MS ||
+        (climb_hold_active && !climb_mode_selected))
     {
         return;
     }
@@ -184,6 +213,7 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
         {
             const uint8_t group = switch_is_up(right_switch) ? DT7_CLIMB_FRONT : DT7_CLIMB_REAR;
             next_snapshot->chassis.status_flags |= group | (uint8_t)(motor_side << DT7_CAN_SIDE_SHIFT);
+            // 摆臂只用左摇杆前后量。回中发送 0，底盘保持最后的目标角。
             next_snapshot->chassis.joint_motion_request = scale_joint_motion_request(forward);
             return;
         }

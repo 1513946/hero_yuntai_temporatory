@@ -19,6 +19,7 @@ static uint16_t read_little_endian_uint16(const volatile uint8_t *data)
     return (uint16_t)((uint16_t)data[0] | ((uint16_t)data[1] << 8U));
 }
 
+/* DBUS 串口帧先还原成四路摇杆和两路拨杆，爬阶选轴由上层决定。 */
 static void decode_frame(const volatile uint8_t *data)
 {
     RC_ctrl_t input = {0};
@@ -47,6 +48,7 @@ static void decode_frame(const volatile uint8_t *data)
         {
             return;
         }
+        /* 从原始通道减去中值，回中约为 0，两个方向用正负数表示。 */
         input.rc.ch[index] = (int16_t)axes[index] - RC_CH_VALUE_OFFSET;
     }
 

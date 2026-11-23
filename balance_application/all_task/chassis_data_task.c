@@ -23,6 +23,7 @@ void Chassis_Data_Task(void const *argument)
         if (now - start_ms >= CHASSIS_DATA_DELAY)
         {
             dt7_read_control_snapshot(&control);
+            // 将同一份快照中的麦轮指令和爬阶指令装进 CAN2 的 0x307。
             CAN_gimbal_send_chassis(&control.chassis);
 
             if (now - last_switch_send_ms >= REMOTE_SWITCH_PERIOD_MS)

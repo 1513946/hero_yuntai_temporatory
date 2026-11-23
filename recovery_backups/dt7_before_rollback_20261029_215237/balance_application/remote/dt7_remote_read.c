@@ -97,15 +97,16 @@ static uint8_t solve_dt7_data(volatile const uint8_t *sbus, RC_ctrl_t *remote)
     decoded.rc.ch[1] = ((sbus[1] >> 3) | (sbus[2] << 5)) & 0x07ff;
     decoded.rc.ch[2] = ((sbus[2] >> 6) | (sbus[3] << 2) | (sbus[4] << 10)) & 0x07ff;
     decoded.rc.ch[3] = ((sbus[4] >> 1) | (sbus[5] << 7)) & 0x07ff;
+    decoded.rc.ch[4] = sbus[16] | (sbus[17] << 8);
     decoded.rc.s[0] = (sbus[5] >> 4) & 0x03;
     decoded.rc.s[1] = (sbus[5] >> 6) & 0x03;
-    wheel_raw = sbus[16] | (sbus[17] << 8);
-    if (wheel_raw > 0x07ffU)
-    {
-        return 0U;
-    }
+    // wheel_raw = sbus[16] | (sbus[17] << 8);
+    // if (wheel_raw > 0x07ffU)
+    // {
+    //     return 0U;
+    // }
     
-    decoded.rc.ch[4] = wheel_raw;
+    
 
     for (i = 0; i < 5U; i++)
     {
