@@ -235,25 +235,21 @@ int CAN_gimbal_send_chassis_num=0;
 void CAN_gimbal_send_chassis(const dt7_chassis_command_t *command)
 {
     uint32_t send_mail_box;
-    // 保留有符号摇杆量的二进制位型，再按高、低字节拆分。
-    const uint16_t forward = (uint16_t)command->forward;
-    const uint16_t lateral = (uint16_t)command->lateral;
 
     gimbal_can_send_msg.StdId = CAN2_send_chassis_msg;
     gimbal_can_send_msg.IDE = CAN_ID_STD;
     gimbal_can_send_msg.RTR = CAN_RTR_DATA;
     gimbal_can_send_msg.DLC = 8U;
-    gimbal_send_chassis_data[0] = (uint8_t)(forward >> 8U);
-    gimbal_send_chassis_data[1] = (uint8_t)forward;
-    gimbal_send_chassis_data[2] = (uint8_t)(lateral >> 8U);
-    gimbal_send_chassis_data[3] = (uint8_t)lateral;
-    gimbal_send_chassis_data[4] = 0U;  // 键盘行驶保留位
-    // 仅写原底盘模式和超电位。小陀螺、掉头及键盘使能位填零。
-    gimbal_send_chassis_data[5] = (uint8_t)(((command->drive_mode & 0x03U) << 6U) |
-                                            ((command->cap_mode & 0x01U) << 5U));
-    /* data[6] 放协议、模式和侧别，data[7] 保留有符号伸收量的位模式。 */
-    gimbal_send_chassis_data[6] = command->status_flags;
-    gimbal_send_chassis_data[7] = (uint8_t)command->joint_motion_request;  // DM 端按 int8_t 还原
+
+    /* 四轴、模式状态、停车位、保留字节和格式标记依次装入 0x307。 */
+    gimbal_send_chassis_data[0] = (uint8_t)command->forward;
+    gimbal_send_chassis_data[1] = (uint8_t)command->lateral;
+    gimbal_send_chassis_data[2] = (uint8_t)command->right_forward;
+    gimbal_send_chassis_data[3] = (uint8_t)command->right_lateral;
+    gimbal_send_chassis_data[4] = command->status_flags;
+    gimbal_send_chassis_data[5] = command->stop_request;
+    gimbal_send_chassis_data[6] = 0U;
+    gimbal_send_chassis_data[7] = DT7_CAN_FORMAT;
     CAN_gimbal_send_chassis_num++;
     HAL_CAN_AddTxMessage(&chassis_can, &gimbal_can_send_msg, gimbal_send_chassis_data, &send_mail_box);
 }
