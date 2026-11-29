@@ -180,6 +180,46 @@
           <WinNumber>1</WinNumber>
           <ItemText>\\25_mini_gimbal\../balance_application/can/can_user.c\gimbal_send_chassis_data,0x0A</ItemText>
         </Ww>
+        <Ww>
+          <count>5</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>tem_dt7,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>6</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>\\25_mini_gimbal\../balance_application/remote/dt7_control.c\mode_selection,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>7</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>\\25_mini_gimbal\../balance_application/remote/dt7_remote_read.c\frame_valid</ItemText>
+        </Ww>
+        <Ww>
+          <count>8</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>\\25_mini_gimbal\../balance_application/remote/dt7_control.c\tem_yuntai_dy7_chassis_dail,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>9</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>tem_command,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>10</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>\\25_mini_gimbal\../balance_application/remote/dt7_control.c\latest_control_snapshot,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>11</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>is_left_motion_ready_num,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>12</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>int tem_is_left_motion_ready_num=0;</ItemText>
+        </Ww>
       </WatchWindow1>
       <WatchWindow2>
         <Ww>

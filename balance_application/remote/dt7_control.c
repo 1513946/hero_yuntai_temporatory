@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#define DT7_LINK_TIMEOUT_MS 60U        // 从最后一帧有效 DBUS 开始计时
+#define DT7_LINK_TIMEOUT_MS 100U        // 从最后一帧有效 DBUS 开始计时
 #define DT7_SELECTION_STABLE_MS 30U    // 换档后所需的有效帧时间跨度
 #define DT7_CLIMB_HOLD_MS 200U
 
@@ -32,6 +32,7 @@ typedef struct
 static dt7_mode_selection_t mode_selection;
 static bool climb_hold_active;
 static uint32_t last_climb_frame_at_ms;
+static uint8_t last_climb_right_switch;
 static volatile dt7_control_snapshot_t latest_control_snapshot;
 
 static bool is_centered(int16_t value, int16_t deadband)
@@ -76,6 +77,11 @@ static int8_t scale_joint_forward(int16_t value)
     return (int8_t)(value < 0 ? -magnitude : magnitude);
 }
 
+
+int tem_selection_stable=0;
+int tem_yuntai_dy7_chassis_dail=0;
+dt7_chassis_command_t *tem_command;
+int tem_is_left_motion_ready_num=0;
 /*
  * 左上选自瞄并保留原发射入口；左中选手动云台。
  * 左下时左杆始终开麦轮，右上与右下分别控制前后臂，右中用右杆控制云台。
@@ -93,7 +99,8 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
     const bool climb_selected = switch_is_down(left_switch);
     const bool left_changed = mode_selection.left_switch != left_switch;
     const bool frame_gap = received_frame->received_at_ms - mode_selection.last_frame_received_at_ms >= DT7_LINK_TIMEOUT_MS;
-    bool selection_stable;
+    bool hold_climb;
+    bool selection_stable=0;
     dt7_chassis_command_t *const command = &next_snapshot->chassis;
 
     // 默认停车；短暂的爬阶换档和无效帧允许臂持位，但摇杆量为零。
@@ -108,15 +115,18 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
     {
         climb_hold_active = true;
         last_climb_frame_at_ms = received_frame->received_at_ms;
+        last_climb_right_switch = right_switch;
     }
     else if (now_ms - last_climb_frame_at_ms >= DT7_CLIMB_HOLD_MS)
     {
         climb_hold_active = false;
     }
-    if (climb_hold_active)
+    hold_climb = climb_hold_active && (!received_frame->valid || !climb_selected);
+    if (hold_climb)
     {
+        // 短暂掉帧时保留上次爬阶档位，底盘选组继续记忆，摇杆和拨轮量为零。
         command->status_flags = (DT7_DRIVE_NO_FOLLOW << DT7_CAN_DRIVE_SHIFT) |
-                                (RC_SW_MID << DT7_CAN_CLIMB_SHIFT) | DT7_CAN_DBUS_VALID;
+                                (last_climb_right_switch << DT7_CAN_CLIMB_SHIFT) | DT7_CAN_DBUS_VALID;
         command->stop_request = 0;
     }
     if (!received_frame->valid)
@@ -126,6 +136,18 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
     }
 
     command->status_flags |= DT7_CAN_DBUS_VALID;
+    // 拨轮状态独立于摇杆许可和档位；换档持位帧的拨轮量保持为零。
+    if (!hold_climb && received_frame->thumbwheel_valid)
+    {
+        if (thumbwheel > DT7_THUMBWHEEL_DIRECTION_THRESHOLD)
+        {
+            command->status_flags |= DT7_CAN_DIAL_POSITIVE;
+        }
+        else if (thumbwheel < -DT7_THUMBWHEEL_DIRECTION_THRESHOLD)
+        {
+            command->status_flags |= DT7_CAN_DIAL_NEGATIVE;
+        }
+    }
     next_snapshot->input = received_frame->input;
     next_snapshot->gimbal_mode = DT7_GIMBAL_MANUAL;
 
@@ -150,8 +172,9 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
         const bool joint_selected = !switch_is_mid(right_switch);
 
         // 爬阶档位编码与右拨杆一致：上 01，中 11，下 10。
-        command->status_flags = (DT7_DRIVE_NO_FOLLOW << DT7_CAN_DRIVE_SHIFT) |
-                                (right_switch << DT7_CAN_CLIMB_SHIFT) | DT7_CAN_DBUS_VALID;
+        command->status_flags |= (DT7_DRIVE_NO_FOLLOW << DT7_CAN_DRIVE_SHIFT) |
+                                 (right_switch << DT7_CAN_CLIMB_SHIFT);
+        command->stop_request = 0;
         next_snapshot->input.mouse.x = 0;
         next_snapshot->input.mouse.y = 0;
         if (selection_stable &&
@@ -171,25 +194,13 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
             command->right_forward = joint_selected ? scale_joint_forward(right_forward) :
                                      scale_axis(right_forward, DT7_DRIVE_DEADBAND);
             command->right_lateral = scale_axis(right_lateral, DT7_DRIVE_DEADBAND);
-            // 拨轮越过阈值时为另一组选择绝对方向，速度仍来自右杆。
-            if (joint_selected && received_frame->thumbwheel_valid)
-            {
-                if (thumbwheel > DT7_THUMBWHEEL_DIRECTION_THRESHOLD)
-                {
-                    command->status_flags |= DT7_CAN_DIAL_POSITIVE;
-                }
-                else if (thumbwheel < -DT7_THUMBWHEEL_DIRECTION_THRESHOLD)
-                {
-                    command->status_flags |= DT7_CAN_DIAL_NEGATIVE;
-                }
-            }
         }
     }
     else
     {
         const bool competition_selected = switch_is_up(left_switch) && switch_is_up(right_switch);
 
-        if (!selection_stable || climb_hold_active)
+        if (!selection_stable || hold_climb)
         {
             return;
         }
@@ -221,6 +232,8 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
         is_centered(forward, DT7_DRIVE_DEADBAND) &&
         is_centered(lateral, DT7_DRIVE_DEADBAND))
     {
+        
+        tem_is_left_motion_ready_num++;
         mode_selection.left_motion_ready = true;
     }
     if (!climb_selected)
@@ -239,11 +252,13 @@ static void build_control_snapshot(const dt7_received_frame_t *received_frame,
         command->right_lateral = scale_axis(right_lateral, DT7_DRIVE_DEADBAND);
         command->stop_request = 0;
     }
-    if (mode_selection.left_motion_ready)
-    {
+    // if (mode_selection.left_motion_ready)
+    // {
+        tem_yuntai_dy7_chassis_dail++;
+        tem_command=command;
         command->forward = scale_axis(forward, DT7_DRIVE_DEADBAND);
         command->lateral = scale_axis(lateral, DT7_DRIVE_DEADBAND);
-    }
+    // }
 }
 
 void dt7_update_control_snapshot(void)

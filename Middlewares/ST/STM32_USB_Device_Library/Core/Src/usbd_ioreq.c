@@ -199,6 +199,7 @@ USBD_StatusTypeDef USBD_CtlReceiveStatus(USBD_HandleTypeDef *pdev)
 }
 
 /**
+
   * @brief  USBD_GetRxCount
   *         returns the received data length
   * @param  pdev: device instance

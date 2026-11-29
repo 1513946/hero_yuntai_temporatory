@@ -230,22 +230,31 @@ void sen_flag_cap(uint8_t falg)
 }
 
 
+// data[4] 底盘状态字节
+// bit7~6  行驶模式，00 零力，10 不跟随云台，11 跟随云台。
+// bit5~4  爬阶档位，00 非爬阶，01 右拨杆上，11 右拨杆中，10 右拨杆下。
+// bit3    超电请求，1 请求，0 无请求
+// bit2    遥控有效标志，1 有效，0 无效。爬阶短时持位时也置 1。
+// bit1~0  拨轮状态，00 无方向请求，01 正偏，10 负偏，11 保留。
+// data[5] 停车请求，bit0 为 1 时请求停车（0x01），为 0 时无停车请求（0x00）。高七位保留为 0。
+
 
 int CAN_gimbal_send_chassis_num=0;
 void CAN_gimbal_send_chassis(const dt7_chassis_command_t *command)
 {
     uint32_t send_mail_box;
-
+    
     gimbal_can_send_msg.StdId = CAN2_send_chassis_msg;
     gimbal_can_send_msg.IDE = CAN_ID_STD;
     gimbal_can_send_msg.RTR = CAN_RTR_DATA;
     gimbal_can_send_msg.DLC = 8U;
-
+    
     /* 四轴、模式状态、停车位、保留字节和格式标记依次装入 0x307。 */
+    
     gimbal_send_chassis_data[0] = (uint8_t)command->forward;
     gimbal_send_chassis_data[1] = (uint8_t)command->lateral;
     gimbal_send_chassis_data[2] = (uint8_t)command->right_forward;
-    gimbal_send_chassis_data[3] = (uint8_t)command->right_lateral;
+    gimbal_send_chassis_data[3] = (uint8_t)command->right_lateral;  
     gimbal_send_chassis_data[4] = command->status_flags;
     gimbal_send_chassis_data[5] = command->stop_request;
     gimbal_send_chassis_data[6] = 0U;

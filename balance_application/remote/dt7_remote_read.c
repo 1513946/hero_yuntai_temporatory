@@ -7,6 +7,7 @@
 #define DBUS_RECEIVE_ERROR_FLAGS (UART_FLAG_PE | UART_FLAG_FE | UART_FLAG_NE | UART_FLAG_ORE)
 
 volatile RC_ctrl_t dt7;
+volatile RC_ctrl_t tem_dt7;
 volatile uint16_t wheel_raw_dbg;
 static volatile uint32_t received_at_ms;
 static volatile uint8_t frame_valid;
@@ -69,6 +70,7 @@ static void decode_frame(const volatile uint8_t *data)
 
     // 完成校验后一起发布输入和接收时间，超时从这帧开始计时。
     dt7 = input;
+    tem_dt7= input;
     received_at_ms = HAL_GetTick();
     frame_valid = 1U;
 }
